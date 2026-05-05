@@ -1,0 +1,1022 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Assemblage Playground</title>
+<style>
+  :root{
+    --bg:#F4F5F7;
+    --canvas:#FFFFFF;
+    --ink:#0E1116;
+    --muted:#6B7280;
+    --line:#E4E6EB;
+    --accent:#3858E9;
+    --accent-soft:#EEF1FE;
+    --warn:#FBBF24;
+    --good:#34D399;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Monaco,"SF Mono",monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Inter","Helvetica Neue",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+  #stage{
+    position:fixed;inset:0;
+    display:grid;place-items:center;
+    padding:48px 48px 48px 380px;
+  }
+  #canvas{
+    position:relative;
+    width:100%;height:100%;
+    max-width:1400px;
+    background:var(--canvas);
+    border-radius:4px;
+    box-shadow:0 1px 0 rgba(14,17,22,.04),0 30px 60px -20px rgba(14,17,22,.12);
+    overflow:hidden;
+  }
+  #canvas .bg-dots{
+    position:absolute;inset:0;
+    background-image:radial-gradient(rgba(14,17,22,.08) 1px,transparent 1px);
+    background-size:14px 14px;
+    opacity:0;pointer-events:none;
+    transition:opacity .2s;
+  }
+  #canvas.show-dots .bg-dots{opacity:1}
+
+  /* element baseline */
+  .el{
+    position:absolute;
+    transform-origin:center;
+    will-change:transform;
+  }
+  .el img{display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+
+  /* panel */
+  #panel{
+    position:fixed;top:24px;left:24px;bottom:24px;width:320px;
+    background:#0E1116;color:#E5E7EB;
+    border-radius:4px;
+    font-family:var(--mono);font-size:11px;
+    display:flex;flex-direction:column;
+    box-shadow:0 30px 60px -20px rgba(14,17,22,.4);
+    overflow:hidden;
+  }
+  #panel header{
+    padding:14px 16px;border-bottom:1px solid #1F2430;
+    display:flex;align-items:center;justify-content:space-between;
+  }
+  #panel header .title{font-weight:600;letter-spacing:.04em;text-transform:uppercase;font-size:10px;color:#9CA3AF}
+  #panel header .seed{font-size:10px;color:#6B7280}
+  #panel .body{flex:1;overflow-y:auto;padding:6px 0}
+  #panel .body::-webkit-scrollbar{width:8px}
+  #panel .body::-webkit-scrollbar-thumb{background:#1F2430;border-radius:4px}
+
+  .ctrl{padding:10px 16px;border-bottom:1px solid #1A1F2A}
+  .ctrl:last-child{border-bottom:none}
+  .ctrl.frame{background:#11151E}
+  .ctrl.bigknob{padding:14px 16px;background:#0B0E14}
+  .ctrl.bigknob input[type=range]::-webkit-slider-runnable-track{height:4px;background:linear-gradient(90deg,#3858E9,#48FF50)}
+  .ctrl.bigknob input[type=range]::-webkit-slider-thumb{height:18px;width:18px;margin-top:-7px}
+  .ctrl .trackends{display:flex;justify-content:space-between;font-size:9px;color:#6B7280;margin-top:4px;text-transform:uppercase;letter-spacing:.06em}
+  .ctrl .row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .ctrl label{color:#9CA3AF;text-transform:uppercase;letter-spacing:.06em;font-size:9px}
+  .ctrl .val{color:#E5E7EB;font-size:11px;tabular-nums:true;font-variant-numeric:tabular-nums}
+  .ctrl input[type=range]{
+    -webkit-appearance:none;width:100%;background:transparent;margin-top:8px;
+  }
+  .ctrl input[type=range]::-webkit-slider-runnable-track{
+    height:3px;background:#1F2430;border-radius:4px;
+  }
+  .ctrl input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;height:14px;width:14px;border-radius:50%;
+    background:var(--accent);margin-top:-5.5px;border:2px solid #0E1116;
+    cursor:pointer;
+  }
+  .ctrl select,.ctrl input[type=text]{
+    width:100%;background:#1A1F2A;border:1px solid #242B38;color:#E5E7EB;
+    border-radius:4px;padding:7px 9px;font-family:var(--mono);font-size:11px;
+    outline:none;margin-top:6px;
+  }
+  .ctrl select:focus,.ctrl input[type=text]:focus{border-color:var(--accent)}
+  .ctrl .imgrow{display:flex;gap:6px;margin-top:6px;align-items:center}
+  .ctrl .imgrow input{flex:1;margin-top:0}
+  .ctrl .imgrow button{
+    width:28px;height:28px;border:1px solid #242B38;background:#1A1F2A;color:#E5E7EB;
+    border-radius:4px;cursor:pointer;font-family:var(--mono);font-size:12px;
+  }
+  .ctrl .imgrow button:hover{border-color:var(--accent);color:#fff}
+
+  .actions{
+    padding:12px 16px;display:flex;gap:8px;border-top:1px solid #1F2430;
+    background:#0A0D12;
+  }
+  .actions button{
+    flex:1;background:var(--accent);color:#fff;border:none;
+    padding:10px 12px;border-radius:4px;font-family:var(--mono);
+    font-size:11px;text-transform:uppercase;letter-spacing:.06em;cursor:pointer;
+    font-weight:600;
+  }
+  .actions button.ghost{background:transparent;border:1px solid #242B38;color:#E5E7EB}
+  .actions button:hover{filter:brightness(1.1)}
+
+  /* UI chrome elements (SVGs) get baseline framing */
+  .chrome{
+    background:#fff;border:1px solid rgba(14,17,22,.08);
+    border-radius:4px;
+    box-shadow:0 8px 22px -10px rgba(14,17,22,.18);
+    overflow:hidden;
+  }
+  .chrome.flat{box-shadow:none}
+
+  /* dots/lines motif */
+  .motif-dots{
+    background-image:radial-gradient(rgba(14,17,22,.18) 1px,transparent 1.4px);
+    background-size:10px 10px;
+    border-radius:4px;
+  }
+  .motif-line{
+    background:var(--accent);border-radius:4px;
+  }
+
+  /* circle/square icon tiles */
+  .icon-tile{
+    display:grid;place-items:center;color:#fff;font-weight:600;
+    background:var(--accent);
+    box-shadow:0 8px 22px -10px rgba(56,88,233,.5);
+  }
+  .icon-tile.circle{border-radius:50%}
+  .icon-tile.square{border-radius:4px}
+  .icon-tile.soft{background:var(--accent-soft);color:var(--accent)}
+  .icon-tile.dark{background:#0E1116;color:#fff}
+
+  /* browser frame */
+  .browser-frame{
+    background:#fff;border:1px solid rgba(14,17,22,.08);border-radius:4px;
+    overflow:hidden;
+    box-shadow:0 14px 30px -12px rgba(14,17,22,.22);
+  }
+  .browser-frame .bar{
+    height:22px;display:flex;align-items:center;gap:5px;padding:0 10px;
+    background:#fff;border-bottom:1px solid rgba(14,17,22,.06);
+  }
+  .browser-frame .bar i{width:7px;height:7px;border-radius:50%;border:1.2px solid rgba(14,17,22,.35);display:inline-block}
+  .browser-frame .bar .right{margin-left:auto;font-family:var(--mono);font-size:8px;color:rgba(14,17,22,.4);letter-spacing:.04em}
+  .browser-frame .body{position:relative;width:100%;height:calc(100% - 22px);background:#F4F5F7}
+  .browser-frame .body img{width:100%;height:100%;object-fit:cover}
+
+  /* URL pill */
+  .url-pill{
+    display:flex;align-items:center;gap:6px;
+    background:#fff;border:1.5px solid var(--accent);
+    border-radius:4px;padding:8px 14px;
+    box-shadow:0 8px 22px -10px rgba(14,17,22,.18);
+    font-family:var(--sans);font-weight:500;font-size:14px;
+  }
+  .url-pill .globe{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--ink);position:relative}
+  .url-pill .globe::before,.url-pill .globe::after{content:"";position:absolute;background:var(--ink)}
+  .url-pill .globe::before{left:50%;top:0;bottom:0;width:1.2px;transform:translateX(-50%)}
+  .url-pill .globe::after{top:50%;left:0;right:0;height:1.2px;transform:translateY(-50%)}
+  .url-pill .tld{background:#C7F5C8;border-radius:4px;padding:1px 5px}
+
+  /* color palette swatches */
+  .palette{padding:10px;display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+  .palette span{aspect-ratio:1;border-radius:50%}
+
+  /* button mock */
+  .btn-mock{background:var(--accent);color:#fff;border-radius:4px;padding:8px 14px;font-size:12px;font-weight:500;display:inline-block}
+  .btn-mock.outline{background:transparent;border:1.5px solid var(--accent);color:var(--accent)}
+
+  /* block toolbar */
+  .block-toolbar{
+    display:flex;align-items:center;gap:0;
+    background:#fff;border-radius:4px;border:1px solid rgba(14,17,22,.08);
+    box-shadow:0 6px 18px -8px rgba(14,17,22,.18);
+    overflow:hidden;
+  }
+  .block-toolbar .seg{width:32px;height:32px;display:grid;place-items:center;border-right:1px solid rgba(14,17,22,.06);color:#0E1116}
+  .block-toolbar .seg:last-child{border-right:none}
+  .block-toolbar .seg.active{background:var(--accent);color:#fff}
+
+  /* sidebar inspector */
+  .inspector{
+    width:100%;height:100%;background:#fff;border:1px solid rgba(14,17,22,.08);
+    border-radius:4px;padding:12px;font-size:11px;color:#0E1116;
+    box-shadow:0 14px 30px -12px rgba(14,17,22,.22);
+  }
+  .inspector .tabs{display:flex;gap:14px;border-bottom:1px solid rgba(14,17,22,.08);padding-bottom:8px;margin-bottom:10px}
+  .inspector .tabs span{font-weight:500;color:#6B7280}
+  .inspector .tabs span.active{color:var(--accent);border-bottom:2px solid var(--accent);padding-bottom:6px;margin-bottom:-9px}
+  .inspector h4{margin:8px 0 6px;font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:#6B7280;font-weight:500}
+  .inspector .pills{display:flex;gap:4px;flex-wrap:wrap}
+  .inspector .pills b{font-weight:500;padding:3px 7px;border:1px solid rgba(14,17,22,.1);border-radius:4px;font-size:10px}
+  .inspector .pills b.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+
+  /* envelope */
+  .envelope{
+    width:100%;height:100%;
+    background:#fff;border:1.5px solid var(--accent);border-radius:4px;
+    position:relative;overflow:hidden;
+  }
+  .envelope::before{
+    content:"";position:absolute;left:0;right:0;top:0;height:50%;
+    background:linear-gradient(135deg,#fff 49%,rgba(14,17,22,.08) 50%,#fff 51%);
+  }
+  .envelope::after{
+    content:"";position:absolute;inset:auto 0 0 0;height:50%;
+    background:linear-gradient(45deg,#fff 49%,rgba(14,17,22,.08) 50%,#fff 51%);
+  }
+
+  /* cart pill */
+  .cart-pill{
+    background:#fff;border:1px solid rgba(14,17,22,.08);border-radius:4px;
+    padding:8px 12px;display:flex;align-items:center;gap:10px;
+    box-shadow:0 8px 22px -10px rgba(14,17,22,.18);font-family:var(--sans);
+  }
+  .cart-pill svg{width:16px;height:16px}
+
+  /* cursor arrow */
+  .cursor{filter:drop-shadow(0 4px 10px rgba(14,17,22,.2))}
+
+  /* notif banner */
+  .notif{
+    background:#fff;border:1px solid rgba(14,17,22,.08);border-radius:4px;
+    padding:10px 14px;display:flex;align-items:center;gap:10px;
+    box-shadow:0 14px 30px -12px rgba(14,17,22,.22);
+    font-family:var(--sans);font-size:12px;
+  }
+  .notif .dot{width:8px;height:8px;border-radius:50%;background:var(--good)}
+
+  /* sticky note */
+  .sticky{
+    background:#FFE89A;padding:12px;border-radius:4px;
+    box-shadow:0 14px 30px -12px rgba(14,17,22,.3),inset 0 -10px 12px -10px rgba(0,0,0,.08);
+    font-family:var(--sans);font-size:13px;color:#3a2e00;
+    transform:rotate(-1.5deg);
+  }
+
+  /* search bar (modern WP / Big Sky vibe) */
+  .search-bar{
+    background:#fff;border:1px solid rgba(14,17,22,.1);border-radius:4px;
+    padding:10px 14px;display:flex;align-items:center;gap:10px;
+    box-shadow:0 14px 30px -12px rgba(14,17,22,.22);
+    font-family:var(--sans);font-size:13px;color:#6B7280;width:280px;
+  }
+  .search-bar svg{width:14px;height:14px;flex:0 0 14px}
+
+  /* AI prompt / Big Sky */
+  .ai-prompt{
+    background:#fff;border:1px solid rgba(14,17,22,.1);border-radius:4px;
+    box-shadow:0 14px 30px -12px rgba(14,17,22,.22);
+    font-family:var(--sans);overflow:hidden;width:320px;
+  }
+  .ai-prompt .head{padding:9px 12px;font-size:11px;color:#6B7280;border-bottom:1px solid rgba(14,17,22,.06);display:flex;align-items:center;gap:6px}
+  .ai-prompt .head b{color:var(--accent);font-weight:500}
+  .ai-prompt .body{padding:14px 14px 16px;font-size:13px;color:#0E1116}
+  .ai-prompt .row{padding:8px 12px;display:flex;justify-content:flex-end;border-top:1px solid rgba(14,17,22,.06);gap:6px}
+  .ai-prompt .pill{background:#EEF1FE;color:var(--accent);font-size:10px;padding:4px 9px;border-radius:4px;font-weight:500}
+
+  /* chat bubble */
+  .chat-bubble{
+    background:#0E1116;color:#fff;padding:10px 14px;border-radius:4px;
+    font-family:var(--sans);font-size:13px;max-width:240px;
+    box-shadow:0 14px 30px -12px rgba(14,17,22,.3);
+  }
+  .chat-bubble.them{background:#fff;color:#0E1116;border:1px solid rgba(14,17,22,.08)}
+
+  /* gallery card */
+  .gallery-card{
+    width:200px;background:#fff;border-radius:4px;overflow:hidden;
+    box-shadow:0 14px 30px -12px rgba(14,17,22,.22);
+    border:1px solid rgba(14,17,22,.06);
+  }
+  .gallery-card .img{height:130px;background:#F4F5F7;overflow:hidden}
+  .gallery-card .img img{width:100%;height:100%;object-fit:cover}
+  .gallery-card .meta{padding:10px 12px;font-family:var(--sans);font-size:11px;color:#6B7280}
+  .gallery-card .meta b{display:block;color:#0E1116;font-size:13px;font-weight:500;margin-bottom:2px}
+
+  /* video frame */
+  .video-frame{position:relative;border-radius:4px;overflow:hidden;box-shadow:0 14px 30px -12px rgba(14,17,22,.25)}
+  .video-frame img{width:100%;height:100%;object-fit:cover}
+  .video-frame::after{
+    content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+    width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.92);
+    box-shadow:0 4px 14px rgba(14,17,22,.3);
+  }
+  .video-frame::before{
+    content:"";position:absolute;left:50%;top:50%;transform:translate(-35%,-50%);z-index:1;
+    width:0;height:0;border-style:solid;border-width:8px 0 8px 14px;border-color:transparent transparent transparent #0E1116;
+  }
+
+  /* block inserter (modern Gutenberg) */
+  .inserter{
+    background:#fff;border:1px solid rgba(14,17,22,.08);border-radius:4px;
+    box-shadow:0 14px 30px -12px rgba(14,17,22,.22);
+    font-family:var(--sans);width:200px;overflow:hidden;
+  }
+  .inserter .top{padding:10px 12px;border-bottom:1px solid rgba(14,17,22,.06)}
+  .inserter .top input{width:100%;border:1px solid rgba(14,17,22,.1);border-radius:4px;padding:6px 8px;font-size:11px;color:#6B7280;background:#F8F9FB}
+  .inserter .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:rgba(14,17,22,.06);padding:1px}
+  .inserter .tile{aspect-ratio:1;background:#fff;display:grid;place-items:center;font-family:var(--mono);font-size:10px;color:#0E1116}
+
+  /* comment card */
+  .comment{
+    background:#fff;border:1px solid rgba(14,17,22,.08);border-radius:4px;padding:12px 14px;
+    box-shadow:0 14px 30px -12px rgba(14,17,22,.22);
+    font-family:var(--sans);width:240px;
+  }
+  .comment .who{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+  .comment .av{width:22px;height:22px;border-radius:50%;background:linear-gradient(135deg,var(--accent),#a78bfa)}
+  .comment .name{font-size:11px;font-weight:500;color:#0E1116}
+  .comment .name span{color:#6B7280;font-weight:400;margin-left:6px;font-size:10px}
+  .comment .body{font-size:12px;color:#0E1116;line-height:1.4}
+
+  /* element fade-in */
+  @keyframes el-in{from{opacity:0;transform:translateY(8px) scale(.96)}to{opacity:1;transform:none}}
+  .el{animation:el-in .42s cubic-bezier(.2,.8,.2,1) backwards}
+
+  /* keyword input pulse */
+  @keyframes kw-pulse{0%,100%{box-shadow:0 0 0 0 rgba(56,88,233,0)}50%{box-shadow:0 0 0 3px rgba(56,88,233,.18)}}
+  #cImgKey{animation:kw-pulse 2.6s ease-in-out infinite}
+  #cImgKey:focus{animation:none;border-color:var(--accent)}
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <div id="canvas"><div class="bg-dots"></div></div>
+</div>
+
+<div id="panel">
+  <header>
+    <span class="title">Assemblage</span>
+    <span class="seed" id="seedLabel">seed —</span>
+  </header>
+  <div class="body">
+
+    <div class="ctrl frame">
+      <div class="row"><label>01 · Pillar</label><span class="val" id="vPillar">A · start fast</span></div>
+      <select id="cPillar">
+        <option value="A" selected>A · start fast</option>
+        <option value="B">B · grow without limits</option>
+        <option value="C">C · real WP, fully managed</option>
+      </select>
+    </div>
+
+    <div class="ctrl frame">
+      <div class="row"><label>02 · Audience</label></div>
+      <select id="cAudience">
+        <option value="solopreneur" selected>Solopreneur</option>
+        <option value="agency">Agency / web pro</option>
+      </select>
+    </div>
+
+    <div class="ctrl frame">
+      <div class="row"><label>03 · Lifecycle stage</label></div>
+      <select id="cStage">
+        <option value="awareness">Awareness</option>
+        <option value="consideration" selected>Consideration</option>
+        <option value="conversion">Conversion</option>
+        <option value="activation">Activation</option>
+        <option value="retention">Retention</option>
+      </select>
+    </div>
+
+    <div class="ctrl">
+      <div class="row"><label>04 · Customer</label></div>
+      <select id="cCustomer" disabled>
+        <option>— none (generic mode) —</option>
+      </select>
+    </div>
+
+    <div class="ctrl">
+      <div class="row"><label>05 · Image keyword</label><span class="val" id="vImgIdx">v1</span></div>
+      <div class="imgrow">
+        <button id="cImgPrev" title="previous variant">‹</button>
+        <input type="text" id="cImgKey" placeholder="pottery, ceramics…" value="pottery" />
+        <button id="cImgNext" title="next variant">›</button>
+      </div>
+    </div>
+
+    <div class="ctrl">
+      <div class="row"><label>06 · Object count</label><span class="val" id="vCount">7</span></div>
+      <input type="range" id="cCount" min="1" max="14" value="7" />
+    </div>
+
+    <div class="ctrl">
+      <div class="row"><label>07 · Layout</label></div>
+      <select id="cLayout">
+        <option value="hero-dock" selected>hero + docked UI</option>
+        <option value="card-deck">card deck (fanned)</option>
+        <option value="two-up">two-up overlap</option>
+        <option value="edge-cluster">edge cluster</option>
+        <option value="diag-cascade">diagonal cascade</option>
+      </select>
+    </div>
+
+    <div class="ctrl">
+      <div class="row"><label>08 · UI granularity</label><span class="val" id="vUI">3 · molecule</span></div>
+      <input type="range" id="cUI" min="1" max="5" value="3" />
+    </div>
+
+    <div class="ctrl bigknob">
+      <div class="row"><label>09 · Mood ↔ Receipts</label><span class="val" id="vMR">35 · mood</span></div>
+      <input type="range" id="cMR" min="0" max="100" value="35" />
+      <div class="trackends"><span>atmosphere</span><span>receipts</span></div>
+    </div>
+
+    <div class="ctrl bigknob">
+      <div class="row"><label>10 · Neat ↔ Jaunty</label><span class="val" id="vEnergy">22 · neat</span></div>
+      <input type="range" id="cEnergy" min="0" max="100" value="22" />
+      <div class="trackends"><span>neat</span><span>jaunty</span></div>
+    </div>
+
+    <div class="ctrl">
+      <div class="row"><label>11 · Density</label><span class="val" id="vDensity">55</span></div>
+      <input type="range" id="cDensity" min="20" max="100" value="55" />
+    </div>
+
+    <div class="ctrl">
+      <div class="row"><label>12 · Crop / bleed</label><span class="val" id="vCrop">25</span></div>
+      <input type="range" id="cCrop" min="0" max="100" value="25" />
+    </div>
+
+    <div class="ctrl">
+      <div class="row"><label>· Show dot grid</label></div>
+      <select id="cDots">
+        <option value="off" selected>off</option>
+        <option value="on">on</option>
+      </select>
+    </div>
+
+  </div>
+  <div class="actions">
+    <button id="bRoll">Roll ↻</button>
+    <button id="bSave" class="ghost">Save PNG</button>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script>
+  // ────────────────────────────────────────────────────────────
+  // seeded RNG (mulberry32)
+  function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+  let SEED = Math.floor(Math.random()*1e9), rand = mulberry32(SEED);
+  function reseed(s){SEED=s??Math.floor(Math.random()*1e9);rand=mulberry32(SEED);document.getElementById('seedLabel').textContent='seed '+SEED.toString(36)}
+  function rng(min,max){return min+rand()*(max-min)}
+  function pick(arr){return arr[Math.floor(rand()*arr.length)]}
+
+  // ────────────────────────────────────────────────────────────
+  // state
+  const state = {
+    pillar:'A', audience:'solopreneur', stage:'consideration',
+    customer:null,
+    count:7, layout:'hero-dock',
+    imgKey:'pottery', imgIdx:1,
+    ui:3, moodReceipts:35, energy:22, density:55, crop:25, dots:'off'
+  };
+
+  // pillar → cascading defaults
+  const PILLAR_DEFAULTS = {
+    A:{ui:3, energy:22, density:55, dots:'off', moodReceipts:30, crop:20, layout:'hero-dock'},
+    B:{ui:4, energy:48, density:75, dots:'off', moodReceipts:55, crop:35, layout:'diag-cascade'},
+    C:{ui:2, energy:10, density:45, dots:'on',  moodReceipts:28, crop:15, layout:'edge-cluster'}
+  };
+  // stage nudges moodReceipts after pillar applies
+  const STAGE_MR_OFFSET = {awareness:-15, consideration:0, conversion:+10, activation:+25, retention:-5};
+
+  // dom
+  const canvas = document.getElementById('canvas');
+  const $ = id => document.getElementById(id);
+
+  // ────────────────────────────────────────────────────────────
+  // element factory — returns {kind, html, w, h}
+  // kinds map roughly to UI complexity (1..5)
+  // 1 atom, 2 atom+, 3 molecule, 4 organism, 5 full panel
+
+  const PALETTE_SWATCHES = ['#FF2DA1','#D6F73B','#7C2BFF','#FF5A36','#3858E9','#0E1116','#34D399','#FBBF24','#FB923C','#F59E0B','#A78BFA','#60A5FA','#10B981','#F43F5E'];
+
+  function imgURL(keyword, variant){
+    const kw = encodeURIComponent((keyword||'abstract').trim().split(/\s+/).join(','));
+    return `https://loremflickr.com/640/480/${kw}?lock=${variant}`;
+  }
+
+  function el(html, w, h, opts={}){
+    return {html, w, h, ...opts};
+  }
+
+  // ATOMS (UI=1)
+  function makeDot(){
+    const sz = Math.round(rng(40,80));
+    const ch = pick(['+','✱','●','◆','★','✦']);
+    return el(`<div class="icon-tile ${pick(['circle','square'])} ${pick(['','soft','dark'])}" style="width:${sz}px;height:${sz}px;font-size:${Math.round(sz*0.5)}px">${ch}</div>`,sz,sz);
+  }
+  function makeSwatch(){
+    const sz = Math.round(rng(60,110));
+    const c = pick(PALETTE_SWATCHES);
+    return el(`<div style="width:${sz}px;height:${sz}px;background:${c};border-radius:${pick([6,12,9999])}px;box-shadow:0 8px 22px -10px ${c}88"></div>`,sz,sz);
+  }
+  function makeMotifDots(){
+    const w = Math.round(rng(120,260)), h = Math.round(rng(60,160));
+    return el(`<div class="motif-dots" style="width:${w}px;height:${h}px"></div>`,w,h);
+  }
+  function makeMotifLine(){
+    const w = Math.round(rng(140,320));
+    return el(`<div class="motif-line" style="width:${w}px;height:3px"></div>`,w,3);
+  }
+  function makeCursor(){
+    const sz = Math.round(rng(28,42));
+    return el(`<svg class="cursor" width="${sz}" height="${sz*1.25}" viewBox="0 0 24 30"><path d="M3 2 L3 24 L9 18 L13 27 L17 25 L13 16 L21 16 Z" fill="#0E1116" stroke="#fff" stroke-width="1.4"/></svg>`,sz,Math.round(sz*1.25));
+  }
+
+  // ATOM+
+  function makeButton(){
+    const txt = pick(['Get started','Add email','Buy now','Subscribe','Explore','Create','Launch site','Get domain']);
+    const w = txt.length*8+34;
+    return el(`<div class="btn-mock ${rand()<0.4?'outline':''}">${txt}</div>`,w,38);
+  }
+  function makeURLpill(){
+    const tlds = ['.self','.com','.blog','.shop','.studio','.art'];
+    const names = ['express-your','make-it','your-name','open-shop','tell-stories','build-this'];
+    return el(`<div class="url-pill"><span class="globe"></span>${pick(names)}<span class="tld">${pick(tlds)}</span></div>`,260,40);
+  }
+  function makeNotif(){
+    const txt = pick(['Site is live','Domain connected','Backup complete','Theme applied','Deploy successful']);
+    return el(`<div class="notif"><span class="dot"></span>${txt}</div>`,200,40);
+  }
+
+  // MOLECULES
+  function makeBlockToolbar(){
+    return el(`<div class="block-toolbar">
+      <div class="seg">⠿</div><div class="seg">↑</div><div class="seg">↓</div>
+      <div class="seg active">B</div><div class="seg">I</div><div class="seg">⛓</div><div class="seg">⋯</div>
+    </div>`, 32*7, 32);
+  }
+  function makePalette(){
+    const w = 220;
+    const rows = [];
+    for(let r=0;r<3;r++){
+      let row='';
+      for(let c=0;c<7;c++) row+=`<span style="background:${pick(PALETTE_SWATCHES)}"></span>`;
+      rows.push(row);
+    }
+    return el(`<div class="chrome" style="width:${w}px"><div class="palette">${rows.join('')}</div></div>`, w, 110);
+  }
+  function makeCart(){
+    return el(`<div class="cart-pill">
+      <svg viewBox="0 0 24 24" fill="none"><path d="M3 4h2l2 11h11l2-7H7" stroke="#0E1116" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9" cy="20" r="1.4" fill="#0E1116"/><circle cx="17" cy="20" r="1.4" fill="#0E1116"/></svg>
+      <span style="font-size:12px;font-weight:500">Cart (${Math.floor(rand()*4)+1})</span>
+    </div>`, 110, 36);
+  }
+  function makeEnvelope(){
+    const sz = Math.round(rng(110,170));
+    return el(`<div style="width:${sz}px;height:${Math.round(sz*0.7)}px"><div class="envelope"></div></div>`, sz, Math.round(sz*0.7));
+  }
+
+  // ORGANISMS
+  function makeBrowserShot(keyword,variant){
+    const w = Math.round(rng(360,560)), h = Math.round(w*0.66);
+    return el(`<div class="browser-frame" style="width:${w}px;height:${h}px">
+      <div class="bar"><i></i><i></i><i></i><span class="right">${keyword.toLowerCase()}.com</span></div>
+      <div class="body"><img src="${imgURL(keyword,variant)}" alt="" loading="lazy"/></div>
+    </div>`, w, h);
+  }
+  function makeRawImage(keyword,variant){
+    const w = Math.round(rng(220,380)), h = Math.round(w*rng(0.7,1.1));
+    const r = pick([8,16,9999,4]);
+    return el(`<div style="width:${w}px;height:${h}px;border-radius:${r}px;overflow:hidden;box-shadow:0 14px 30px -12px rgba(14,17,22,.25)"><img src="${imgURL(keyword,variant)}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover"/></div>`, w, h);
+  }
+  function makeStickyNoteMood(){
+    const phrases = ['Express yourself','Make it yours','Open the shop','Your domain','Build a thing','Day 01','Begin','Hello, world'];
+    return el(`<div class="sticky">${pick(phrases)}</div>`, 130, 50);
+  }
+  function makeStickyNoteReceipts(){
+    // generic placeholder metrics — get replaced when customer JSON wired
+    const phrases = ['$480K sales','7,724% ROI','23K visits','Live in 1 hour','Booked in 2 days','+312% traffic','99.999% uptime','Sold out · 48hrs'];
+    return el(`<div class="sticky" style="background:#D6F73B;color:#0E1116">${pick(phrases)}</div>`, 150, 52);
+  }
+  // back-compat alias used by old pool refs
+  const makeStickyNote = makeStickyNoteMood;
+
+  // PANEL (UI=5)
+  function makeInspector(){
+    const w = 220, h = 210;
+    return el(`<div class="inspector" style="width:${w}px;height:${h}px">
+      <div class="tabs"><span>Page</span><span class="active">Block</span></div>
+      <h4>Style</h4>
+      <div class="pills"><b class="on">Fill</b><b>Outline</b></div>
+      <h4>Width</h4>
+      <div class="pills"><b>25%</b><b class="on">50%</b><b>75%</b><b>100%</b></div>
+      <h4>Size</h4>
+      <div class="pills"><b>14</b><b>16</b><b class="on">18</b><b>24</b><b>28</b></div>
+    </div>`, w, h);
+  }
+
+  // MODERN UI MOCKS
+  function makeSearchBar(){
+    const queries=['vintage pottery vase','minimalist studio','golden hour portrait','retro film poster','watercolor botanicals'];
+    return el(`<div class="search-bar">
+      <svg viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="6" stroke="#6B7280" stroke-width="1.6"/><path d="m20 20-3.5-3.5" stroke="#6B7280" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <span>${pick(queries)}</span>
+    </div>`, 280, 38);
+  }
+  function makeAIPrompt(){
+    const prompts=['Write a homepage hero','Explain this in plain English','Make this 3 words shorter','Suggest a tagline','Draft an about page'];
+    return el(`<div class="ai-prompt">
+      <div class="head"><svg width="11" height="11" viewBox="0 0 12 12"><path d="M6 0 L7 5 L12 6 L7 7 L6 12 L5 7 L0 6 L5 5 Z" fill="#3858E9"/></svg><b>Big Sky</b><span style="margin-left:auto;color:#9CA3AF">⌘K</span></div>
+      <div class="body">${pick(prompts)}…</div>
+      <div class="row"><span class="pill">✦ Generate</span></div>
+    </div>`, 320, 110);
+  }
+  function makeChatBubble(){
+    const them = rand()<0.5;
+    const msgs=['Yes — like the pottery one but warmer','Can you make it 3 words shorter?','Loving this direction','Try cascade with more energy','One more variant please'];
+    return el(`<div class="chat-bubble ${them?'them':''}">${pick(msgs)}</div>`, 240, 42);
+  }
+  function makeGalleryCard(keyword,variant){
+    const titles=['Studio diary','Field notes','Object study','Late drafts','Open hours'];
+    const dates=['Mar 12','Apr 03','May 21','Jun 08','Jul 14'];
+    return el(`<div class="gallery-card">
+      <div class="img"><img src="${imgURL(keyword,variant+50)}" loading="lazy"/></div>
+      <div class="meta"><b>${pick(titles)}</b>${pick(dates)} · 4 min read</div>
+    </div>`, 200, 200);
+  }
+  function makeVideoFrame(keyword,variant){
+    const w = Math.round(rng(260,360)), h = Math.round(w*0.62);
+    return el(`<div class="video-frame" style="width:${w}px;height:${h}px"><img src="${imgURL(keyword,variant+100)}" loading="lazy"/></div>`, w, h);
+  }
+  function makeInserter(){
+    // Gutenberg-style block icons, 24x24, 1.5px stroke
+    const ICONS = {
+      paragraph:'<path d="M9 4h9M9 4v16M14 4v16M9 4a4 4 0 0 0 0 8h2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
+      heading:'<path d="M6 4v16M18 4v16M6 12h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/>',
+      image:'<rect x="3.5" y="4.5" width="17" height="15" rx="1" stroke="currentColor" stroke-width="1.5" fill="none"/><circle cx="9" cy="10" r="1.6" fill="currentColor"/><path d="m4 17 5-5 6 6 2-2 3 3" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round"/>',
+      gallery:'<rect x="3.5" y="3.5" width="7" height="7" rx="1" stroke="currentColor" stroke-width="1.5" fill="none"/><rect x="13.5" y="3.5" width="7" height="7" rx="1" stroke="currentColor" stroke-width="1.5" fill="none"/><rect x="3.5" y="13.5" width="7" height="7" rx="1" stroke="currentColor" stroke-width="1.5" fill="none"/><rect x="13.5" y="13.5" width="7" height="7" rx="1" stroke="currentColor" stroke-width="1.5" fill="none"/>',
+      list:'<circle cx="5" cy="6.5" r="1.1" fill="currentColor"/><circle cx="5" cy="12" r="1.1" fill="currentColor"/><circle cx="5" cy="17.5" r="1.1" fill="currentColor"/><path d="M9 6.5h11M9 12h11M9 17.5h11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>',
+      quote:'<path d="M7 14V9.5A2.5 2.5 0 0 1 9.5 7M14 14V9.5A2.5 2.5 0 0 1 16.5 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/><path d="M5 17V14h4v3a2 2 0 0 1-2 2M12 17V14h4v3a2 2 0 0 1-2 2" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" fill="none"/>',
+      button:'<rect x="3" y="8" width="18" height="8" rx="4" stroke="currentColor" stroke-width="1.5" fill="none"/>',
+      columns:'<rect x="4" y="4" width="6" height="16" rx="1" stroke="currentColor" stroke-width="1.5" fill="none"/><rect x="14" y="4" width="6" height="16" rx="1" stroke="currentColor" stroke-width="1.5" fill="none"/>',
+      video:'<rect x="3.5" y="5.5" width="17" height="13" rx="1" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="m10 9 5 3-5 3z" fill="currentColor"/>'
+    };
+    const labels={paragraph:'Paragraph',heading:'Heading',image:'Image',gallery:'Gallery',list:'List',quote:'Quote',button:'Button',columns:'Columns',video:'Video'};
+    const keys=Object.keys(ICONS);
+    let tiles='';
+    for(const k of keys){
+      tiles+=`<div class="tile" title="${labels[k]}"><svg viewBox="0 0 24 24" width="20" height="20">${ICONS[k]}</svg></div>`;
+    }
+    return el(`<div class="inserter">
+      <div class="top"><input value="search blocks…" readonly/></div>
+      <div class="grid">${tiles}</div>
+    </div>`, 200, 220);
+  }
+  function makeComment(){
+    const names=['Tammy S.','Lily B.','Dawn S.','Jean-Paul','Monikka'];
+    const bodies=['"Built it in an afternoon — the rest was business."','"$480K in year one. Site never blinked."','"The hard parts stay handled."','"My ground doesn\'t reset when the web changes."','"Live in 1 hour."'];
+    return el(`<div class="comment">
+      <div class="who"><span class="av"></span><span class="name">${pick(names)}<span>customer</span></span></div>
+      <div class="body">${pick(bodies)}</div>
+    </div>`, 240, 90);
+  }
+
+  // pools by intent on the mood↔receipts axis
+  const POOLS = {
+    mood:    [makeRawImage,makeRawImage,makeRawImage,makeMotifDots,makeMotifLine,makeCursor,makeDot,makeSwatch,makeStickyNoteMood,makeURLpill,makeEnvelope,makeChatBubble,makeVideoFrame,makeGalleryCard],
+    bridge:  [makeBrowserShot,makeRawImage,makeButton,makePalette,makeURLpill,makeStickyNoteMood,makeCart,makeBlockToolbar,makeSearchBar,makeAIPrompt,makeGalleryCard,makeChatBubble],
+    receipts:[makeInspector,makeBlockToolbar,makeStickyNoteReceipts,makeStickyNoteReceipts,makeNotif,makeCart,makeBrowserShot,makePalette,makeInserter,makeComment,makeAIPrompt,makeSearchBar]
+  };
+
+  // pools indexed by UI granularity (1 atom .. 5 panel)
+  const UI_LEVEL = {
+    1:[makeDot,makeSwatch,makeMotifDots,makeMotifLine,makeCursor],
+    2:[makeButton,makeURLpill,makeNotif,makeStickyNoteMood,makeStickyNoteReceipts,makeCart,makeChatBubble],
+    3:[makeBlockToolbar,makePalette,makeEnvelope,makeSearchBar,makeRawImage],
+    4:[makeBrowserShot,makeInspector,makeInserter,makeAIPrompt,makeVideoFrame,makeGalleryCard,makeComment],
+    5:[makeBrowserShot,makeInspector,makeAIPrompt,makeInserter]
+  };
+
+  function callFactory(fn, idxOffset=0){
+    if(fn===makeBrowserShot||fn===makeRawImage){
+      return fn(state.imgKey, state.imgIdx+idxOffset);
+    }
+    return fn();
+  }
+
+  // hero candidates — large image-bearing elements
+  const HERO_POOL = [makeBrowserShot,makeRawImage,makeBrowserShot,makeRawImage,makeVideoFrame,makeGalleryCard];
+  // dock candidates — UI chrome that looks intentional against an edge
+  const DOCK_POOL = [makeBlockToolbar,makePalette,makeInspector,makeInserter,makeButton,makeCart,makeURLpill,makeNotif,makeAIPrompt,makeSearchBar];
+  // accent candidates — small atomic pieces
+  const ACCENT_POOL = [makeDot,makeSwatch,makeMotifDots,makeMotifLine,makeCursor,makeStickyNoteMood,makeURLpill,makeButton,makeCart,makeNotif,makeChatBubble];
+  // deck candidates — cards that look right when stacked
+  const DECK_POOL = [makeBrowserShot,makeRawImage,makeStickyNoteMood,makeNotif,makePalette,makeGalleryCard,makeComment];
+
+  // pick a UI level biased toward state.ui (1..5) but with spread
+  function pickUILevel(){
+    const lvls=[1,2,3,4,5];
+    const w = lvls.map(l => Math.max(0.08, 1 - Math.abs(l-state.ui)*0.32));
+    const total = w.reduce((a,b)=>a+b,0);
+    let r = rand()*total;
+    for(let i=0;i<lvls.length;i++){ r-=w[i]; if(r<=0) return lvls[i]; }
+    return state.ui;
+  }
+  // pick a mood↔receipts pool name
+  function pickMRPool(){
+    const mr = state.moodReceipts;
+    const wMood     = Math.max(0.08, 1 - mr/55);
+    const wReceipts = Math.max(0.08, (mr-45)/55);
+    const wBridge   = 1 - Math.abs(mr-50)/55;
+    const total = wMood+wBridge+wReceipts;
+    let r = rand()*total;
+    if((r-=wMood)<=0) return 'mood';
+    if((r-=wBridge)<=0) return 'bridge';
+    return 'receipts';
+  }
+
+  function buildElement(role){
+    if(role==='hero'){ return callFactory(pick(HERO_POOL)); }
+    if(role==='dock'){ return callFactory(pick(DOCK_POOL)); }
+    if(role==='accent'){ return callFactory(pick(ACCENT_POOL)); }
+
+    // default: intersection of UI granularity + mood/receipts intent
+    // 70% of the time pick from UI level pool, 30% from MR pool — biased mix
+    if(rand()<0.6){
+      const lvl = pickUILevel();
+      return callFactory(pick(UI_LEVEL[lvl]));
+    }
+    return callFactory(pick(POOLS[pickMRPool()]));
+  }
+
+  // ────────────────────────────────────────────────────────────
+  // LAYOUT ALGORITHMS
+  // each returns array of slots: {x, y, scale, rot, z, role}
+  // role: 'hero' | 'dock' | 'card' | 'accent' | undefined
+
+  // Hierarchy is BAKED IN per layout — proportional sizing, like 70/15/10/5 in nature
+  // Layouts return CLEAN positions (rot:0). Render() adds rotation/jitter ∝ energy.
+
+  function layoutHeroDock(n,W,H){
+    const cx=W*rng(0.46,0.54), cy=H*rng(0.47,0.53);
+    // 70/15/10/5-ish proportional pyramid — hero dominates, supports stair-step down
+    const slots=[{x:cx, y:cy, scale:2.0, rot:0, z:30, role:'hero'}];
+    const docks=[
+      {x:cx-W*0.24, y:cy-H*0.04, scale:0.7,  rot:0, z:55, role:'dock'},   // L primary
+      {x:cx+W*0.24, y:cy-H*0.03, scale:0.7,  rot:0, z:55, role:'dock'},   // R primary
+      {x:cx+W*0.05, y:cy+H*0.30, scale:0.55, rot:0, z:60, role:'dock'},   // B secondary
+      {x:cx-W*0.20, y:cy-H*0.28, scale:0.4,  rot:0, z:70, role:'accent'}, // tl accent
+      {x:cx+W*0.24, y:cy+H*0.24, scale:0.35, rot:0, z:70, role:'accent'}, // br accent
+      {x:cx-W*0.32, y:cy+H*0.22, scale:0.32, rot:0, z:75, role:'accent'}, // bl tiny
+      {x:cx+W*0.32, y:cy-H*0.24, scale:0.32, rot:0, z:75, role:'accent'}, // tr tiny
+    ];
+    for(let i=1;i<n;i++) slots.push(docks[(i-1)%docks.length]);
+    return slots;
+  }
+
+  function layoutCardDeck(n,W,H){
+    // Botticelli: equal-sized cards stacked with consistent offset, near-zero rotation
+    const cx=W*rng(0.42,0.58), cy=H*rng(0.42,0.55);
+    const dirX = rand()<0.5?-1:1, dirY = rand()<0.6?1:-1;
+    const ox=14*dirX, oy=18*dirY;
+    const slots=[];
+    for(let i=0;i<n;i++){
+      slots.push({
+        x:cx + ox*(i-(n-1)/2),
+        y:cy + oy*(i-(n-1)/2),
+        scale:1.0,
+        rot:0,
+        z:i*10,
+        role:'card',
+        sameKind:true
+      });
+    }
+    return slots;
+  }
+
+  function layoutTwoUp(n,W,H){
+    const cy=H*0.5;
+    // duet: two roughly equal heroes, smaller satellites
+    const slots=[
+      {x:W*0.36, y:cy, scale:1.5, rot:0, z:30, role:'hero'},
+      {x:W*0.64, y:cy, scale:1.45, rot:0, z:35, role:'hero'}
+    ];
+    const accentSpots=[
+      {x:W*0.50, y:cy-H*0.34}, {x:W*0.16, y:cy+H*0.30}, {x:W*0.84, y:cy+H*0.30},
+      {x:W*0.50, y:cy+H*0.36}, {x:W*0.10, y:cy-H*0.22}, {x:W*0.90, y:cy-H*0.20}
+    ];
+    for(let i=2;i<n;i++){
+      const s=accentSpots[(i-2)%accentSpots.length];
+      slots.push({x:s.x, y:s.y, scale:0.4, rot:0, z:60+i, role:'accent'});
+    }
+    return slots;
+  }
+
+  function layoutEdgeCluster(n,W,H){
+    const corners=[
+      {xRange:[W*0.06,W*0.50],yRange:[H*0.08,H*0.55]},
+      {xRange:[W*0.50,W*0.94],yRange:[H*0.08,H*0.55]},
+      {xRange:[W*0.06,W*0.50],yRange:[H*0.45,H*0.92]},
+      {xRange:[W*0.50,W*0.94],yRange:[H*0.45,H*0.92]}
+    ];
+    const c=pick(corners);
+    const slots=[];
+    // 1 anchor (~70%), 2 medium (~15% each), rest small (~5%)
+    slots.push({
+      x:rng(c.xRange[0]+W*0.05, c.xRange[1]-W*0.05),
+      y:rng(c.yRange[0]+H*0.05, c.yRange[1]-H*0.05),
+      scale:1.5, rot:0, z:30, role:'hero'
+    });
+    const sizes=[0.7, 0.6, 0.42, 0.4, 0.32, 0.3];
+    for(let i=1;i<n;i++){
+      slots.push({
+        x:rng(c.xRange[0],c.xRange[1]),
+        y:rng(c.yRange[0],c.yRange[1]),
+        scale:sizes[(i-1)%sizes.length],
+        rot:0, z:40+i, role:i<3?'dock':'accent'
+      });
+    }
+    return slots;
+  }
+
+  function layoutDiagCascade(n,W,H){
+    // descending hierarchy: each card a touch smaller than the prev
+    const downRight = rand()<0.65;
+    const startX = downRight ? W*0.18 : W*0.82;
+    const startY = H*0.18;
+    const stepX = (W*0.66)/Math.max(1,n-1) * (downRight?1:-1);
+    const stepY = (H*0.58)/Math.max(1,n-1);
+    const slots=[];
+    for(let i=0;i<n;i++){
+      // size descends from 1.4 to ~0.45 over the cascade
+      const t = i/Math.max(1,n-1);
+      slots.push({
+        x:startX + stepX*i,
+        y:startY + stepY*i,
+        scale:1.4 - t*0.95,
+        rot:0,
+        z:i*10,
+        role:i===0?'hero':(i<3?'dock':'accent')
+      });
+    }
+    return slots;
+  }
+
+  const LAYOUTS = {
+    'hero-dock':layoutHeroDock,
+    'card-deck':layoutCardDeck,
+    'two-up':layoutTwoUp,
+    'edge-cluster':layoutEdgeCluster,
+    'diag-cascade':layoutDiagCascade
+  };
+
+  // ────────────────────────────────────────────────────────────
+  // RENDER
+  function render(){
+    [...canvas.querySelectorAll('.el')].forEach(n=>n.remove());
+    canvas.classList.toggle('show-dots', state.dots==='on');
+
+    const W = canvas.clientWidth;
+    const H = canvas.clientHeight;
+    const n = state.count;
+    const energy = state.energy/100;
+    const density = state.density/100;
+    const crop = state.crop/100;
+    const slots = LAYOUTS[state.layout](n,W,H);
+
+    // CROP: push slots away from center proportionally
+    if(crop>0){
+      const cropFactor = 1 + crop*0.45;
+      slots.forEach(s=>{
+        s.x = W/2 + (s.x - W/2) * cropFactor;
+        s.y = H/2 + (s.y - H/2) * cropFactor;
+      });
+    }
+
+    // card-deck: pick one factory and reuse for all slots
+    const isDeck = slots.length>0 && slots.every(s=>s.sameKind);
+    let deckFn = isDeck ? pick(DECK_POOL) : null;
+
+    slots.forEach((s,i)=>{
+      let it;
+      if(isDeck){ it = callFactory(deckFn, i); }
+      else { it = buildElement(s.role); }
+
+      const wrap = document.createElement('div');
+      wrap.className='el';
+      wrap.innerHTML = it.html;
+
+      // ENERGY drives: scale variance, rotation, placement jitter, z-spread
+      const slotScale = s.scale ?? 1;
+      const baseScale = slotScale * (0.85 + density*0.55);
+      const scaleJ = 1 + (rand()-0.5) * energy * 0.45;
+      const totalScale = baseScale * scaleJ;
+
+      const rotBase = s.rot ?? 0;
+      const rotJ = rotBase + (rand()-0.5) * energy * 14;
+
+      // placement jitter — disabled for hero, light on docks, full on accents
+      const jitterMul = s.role==='hero' ? 0 : s.role==='dock' ? 0.4 : 1;
+      const jitterPx = energy * 32 * jitterMul;
+      const xJ = (rand()-0.5) * jitterPx;
+      const yJ = (rand()-0.5) * jitterPx;
+
+      // z-spread — at low energy z stays near slot.z; at high energy z spreads wide
+      const zBase = s.z ?? 50;
+      const zSpread = (rand()-0.5) * energy * 80;
+      const z = Math.round(zBase + zSpread);
+
+      // animation stagger
+      wrap.style.animationDelay = (i*40) + 'ms';
+
+      wrap.style.left = (s.x + xJ - it.w*totalScale/2) + 'px';
+      wrap.style.top  = (s.y + yJ - it.h*totalScale/2) + 'px';
+      wrap.style.transform = `scale(${totalScale.toFixed(3)}) rotate(${rotJ.toFixed(2)}deg)`;
+      wrap.style.zIndex = z;
+      canvas.appendChild(wrap);
+    });
+  }
+
+  // ────────────────────────────────────────────────────────────
+  // wiring
+  function mrLabel(v){
+    if(v<=20) return v+' · atmosphere';
+    if(v<=45) return v+' · mood';
+    if(v<=55) return v+' · balanced';
+    if(v<=80) return v+' · proof';
+    return v+' · receipts';
+  }
+  const PILLAR_LABEL = {A:'A · start fast',B:'B · grow without limits',C:'C · real WP, fully managed'};
+  const UI_LABELS = {1:'1 · atom',2:'2 · atom+',3:'3 · molecule',4:'4 · organism',5:'5 · panel'};
+  function njLabel(v){
+    if(v<=10) return v+' · still';
+    if(v<=30) return v+' · neat';
+    if(v<=55) return v+' · light';
+    if(v<=80) return v+' · lively';
+    return v+' · jaunty';
+  }
+
+  function bindRange(id,key,fmt){
+    const inp = $(id);
+    const v = $('v'+id.slice(1));
+    inp.addEventListener('input', () => {
+      state[key] = +inp.value;
+      if(v) v.textContent = fmt ? fmt(+inp.value) : inp.value;
+      render();
+    });
+  }
+  bindRange('cCount','count');
+  bindRange('cUI','ui',v=>UI_LABELS[v]);
+  bindRange('cMR','moodReceipts',mrLabel);
+  bindRange('cEnergy','energy',njLabel);
+  bindRange('cDensity','density');
+  bindRange('cCrop','crop');
+
+  // sync slider DOM + state + label without triggering input event
+  function setRange(id,key,val,fmt){
+    state[key]=val;
+    const inp=$(id); if(inp) inp.value=val;
+    const v=$('v'+id.slice(1)); if(v) v.textContent = fmt? fmt(val):val;
+  }
+
+  // pillar/stage cascade — snaps defaults but user can still override after
+  function applyCascade(){
+    const d = PILLAR_DEFAULTS[state.pillar];
+    setRange('cEnergy','energy',d.energy,njLabel);
+    setRange('cDensity','density',d.density);
+    setRange('cUI','ui',d.ui,v=>UI_LABELS[v]);
+    setRange('cCrop','crop',d.crop);
+    const mr = Math.max(0,Math.min(100, d.moodReceipts + (STAGE_MR_OFFSET[state.stage]||0)));
+    setRange('cMR','moodReceipts',mr,mrLabel);
+    state.dots=d.dots; $('cDots').value=d.dots;
+    state.layout=d.layout; $('cLayout').value=d.layout;
+    $('vPillar').textContent = PILLAR_LABEL[state.pillar];
+  }
+
+  $('cPillar').addEventListener('change',e=>{state.pillar=e.target.value;applyCascade();render()});
+  $('cStage').addEventListener('change',e=>{state.stage=e.target.value;applyCascade();render()});
+  $('cAudience').addEventListener('change',e=>{state.audience=e.target.value;render()});
+  $('cLayout').addEventListener('change',e=>{state.layout=e.target.value;render()});
+  $('cDots').addEventListener('change',e=>{state.dots=e.target.value;render()});
+
+  $('cImgKey').addEventListener('input',e=>{state.imgKey=e.target.value||'abstract';});
+  $('cImgKey').addEventListener('keydown',e=>{if(e.key==='Enter'){state.imgIdx=Math.floor(rand()*1000);$('vImgIdx').textContent='v'+state.imgIdx;render();}});
+  $('cImgPrev').addEventListener('click',()=>{state.imgIdx=Math.max(1,state.imgIdx-1);$('vImgIdx').textContent='v'+state.imgIdx;render();});
+  $('cImgNext').addEventListener('click',()=>{state.imgIdx=state.imgIdx+1;$('vImgIdx').textContent='v'+state.imgIdx;render();});
+
+  $('bRoll').addEventListener('click',()=>{reseed();render()});
+  $('bSave').addEventListener('click',async()=>{
+    const btn = $('bSave'); btn.textContent='…';
+    const out = await html2canvas(canvas, {backgroundColor:null, scale:2, useCORS:true, allowTaint:true});
+    const a = document.createElement('a');
+    a.download = `assemblage-${SEED.toString(36)}.png`;
+    a.href = out.toDataURL('image/png');
+    a.click();
+    btn.textContent='Save PNG';
+  });
+
+  window.addEventListener('resize', ()=>render());
+
+  // initial
+  reseed();
+  applyCascade();
+  render();
+</script>
+</body>
+</html>
